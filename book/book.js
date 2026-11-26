@@ -429,19 +429,17 @@ function drawText(g, side, lines, top) {
 function drawMissing(g, side, n) {
   paper(g, side);
   centred(g, `[${n}]`, 1420 * S, 30);
-  centred(g, `Page ${n}`, TEX_H / 2 - 40, 54, FONT);
+  centred(g, "No transcription", TEX_H / 2 - 40, 54, FONT);
   g.font = `italic 34px ${FONT}`;
-  centred(g, "has no transcription yet.", TEX_H / 2 + 20, 34, `italic ${FONT}`);
-  centred(g, "Have a copy of the Catálogo, or a clear photo of this page?", TEX_H / 2 + 110, 28, `italic ${FONT}`, "#6b5a45");
+  centred(g, `of page ${n} yet.`, TEX_H / 2 + 20, 34, `italic ${FONT}`);
+  centred(g, "Have a clear photo of it?", TEX_H / 2 + 110, 28, `italic ${FONT}`, "#6b5a45");
   centred(g, "Tap “Help fill this page” below.", TEX_H / 2 + 152, 28, `italic ${FONT}`, "#6b5a45");
 }
 
 function drawPrinted(g, side, page, data) {
   paper(g, side);
   const entries = layoutOf(data);
-  const sizes = data.e.map(e => e[3] - e[1]).sort((a, b) => a - b);
-  // Even lines: the type as large as they allow. In place: the size of the printed type.
-  const size = tidy && data.pitch ? Math.round(data.pitch * S * 0.9) : Math.round((sizes[sizes.length >> 1] || 14) * S * 1.08);
+  const size = Math.round(typeSize(data) * S);
   g.fillStyle = INK;
   if (tidy) {   // one head line: the page number at the outer edge, the letter in the middle
     g.font = `${Math.round(24 * S)}px ${FONT}`;
@@ -475,7 +473,8 @@ function drawPrinted(g, side, page, data) {
     }
     g.fillStyle = INK;
     g.globalAlpha = 0.82 + 0.18 * Math.abs(Math.sin(x0 * 12.9898 + y0 * 78.233));  // uneven 19th-century ink
-    if (sure && status === 3) {   // best guess: faint, with a dotted underline
+    if (sure && status === 3) {   // best guess: the wash and a dotted underline; the name itself at full ink
+      g.save();
       g.globalAlpha = 0.5;
       g.setLineDash([3, 4]);
       g.strokeStyle = "rgba(120, 80, 30, .8)";
@@ -484,7 +483,7 @@ function drawPrinted(g, side, page, data) {
       g.moveTo(x0 * S, y1 * S + 2);
       g.lineTo(x0 * S + Math.min(g.measureText(name + ".").width, Math.max(x1 - x0, 40) * S * 1.12), y1 * S + 2);
       g.stroke();
-      g.setLineDash([]);
+      g.restore();
     }
     // Squeeze a name into its box (plus a little), so two overlapping OCR lines don't run into each other.
     g.fillText(name + ".", x0 * S, y1 * S - 2 * S, Math.max(x1 - x0, 40) * S * 1.12);
@@ -492,24 +491,33 @@ function drawPrinted(g, side, page, data) {
   }
 }
 
-// Views, picked in the View panel: "tags" (the default) sets the names in even columns, each shaded by how sure the
-// OCR is; "plain" the same without shading; "inplace" sets each name where it sits on the scanned page, crooked as
+// The drawn type's size, in scan px. Even lines: the type as large as they allow. In place: the size of the printed
+// type. (The phone's reading zoom is set from it too.)
+function typeSize(data) {
+  layoutOf(data);   // sets data.pitch in the typeset views
+  if (tidy && data.pitch) return data.pitch * 0.9;
+  const sizes = data.e.map(e => e[3] - e[1]).sort((a, b) => a - b);
+  return (sizes[sizes.length >> 1] || 14) * 1.08;
+}
+
+// Views, picked in the View panel: "tags" sets the names in even columns, each shaded by how sure the OCR is;
+// "plain" (the default) the same without shading; "inplace" sets each name where it sits on the scanned page, crooked as
 // the scan is; "scan" shows the scanned page itself, every line the OCR read lightly shaded. A typeset view leaves a
 // gap where the OCR missed a line. Remembered per browser (?view= picks one for a visit).
 const VIEWS = {
-  tags: ["Tags", "The OCR's reading in straight columns, every name shaded by how sure the OCR is of it. Even a sure name can be misread: tap any name to see its line on the scan, and tell us if it's wrong."],
-  plain: ["Plain", "The OCR's reading in straight columns, without shading, for reading the book. Tap any name to see its line on the scan."],
-  inplace: ["As seen", "The OCR's reading, each name set where it sits on the scanned page, crooked as the scan is."],
-  scan: ["Scan", "The scanned page itself, digitized by Google from the University of Michigan's copy of the 1973 reprint. Every line the OCR read is lightly shaded: tap one to compare it with the OCR's reading."] };
-let pageView = "tags";
+  tags: ["Tags", "Each name shaded by how sure the reading is. Tap one to check it against the scan."],
+  plain: ["Plain", "Clean columns for reading. Tap a name to see its line on the scan."],
+  inplace: ["As seen", "Each name where it sits on the scanned page."],
+  scan: ["Scan", "The scanned page (Google, University of Michigan copy). Tap a line to compare readings."] };
+let pageView = "plain";
 try {
   // Earlier versions: view "tidy" (with or without How sure?), "inplace", "scan"; before that, layout "scan" meant in place.
   const stored = localStorage.getItem("view"), sureBefore = localStorage.getItem("sure") === "1";
   const before = stored === "tidy" ? (sureBefore ? "tags" : "plain") : stored || (localStorage.getItem("layout") === "scan" ? "inplace" : null);
-  pageView = new URLSearchParams(location.search).get("view") || before || "tags";
+  pageView = new URLSearchParams(location.search).get("view") || before || "plain";
 } catch {}
 if (pageView === "tidy") pageView = "plain";
-if (!VIEWS[pageView]) pageView = "tags";
+if (!VIEWS[pageView]) pageView = "plain";
 let tidy = pageView === "tags" || pageView === "plain";
 let sure = pageView === "tags" || pageView === "scan";   // shading by certainty
 // The typeset views use the whole page, margin to margin, under one head line (the page number at the outer edge, the
@@ -553,9 +561,11 @@ function viewButton() {
   b.textContent = `${VIEWS[pageView][0]} ▾`;
   b.setAttribute("aria-label", `View: ${VIEWS[pageView][0]}. Change the view`);
   canvas.setAttribute("aria-label", `The book${pageView === "scan" ? ", showing the scanned pages" : ""}. Drag or use the arrow keys to turn pages; ` +
-    "double-tap to zoom. The names on the open pages are listed by the first button.");
+    `double-tap to zoom${phone() ? "; swipe sideways for the next columns" : ""}. The names on the open pages are listed by the first button.`);
 }
 function setView(v) {
+  const keep = reading() && aimed();   // on a phone, the same columns and line in the new view (its columns differ)
+  if (keep) reader.y = view.ty;
   pageView = v;
   tidy = v === "tags" || v === "plain";
   sure = v === "tags" || v === "scan";
@@ -563,6 +573,7 @@ function setView(v) {
   viewButton();
   forget();
   show();
+  if (keep) frame();
 }
 // The View panel: the four views, each with an (i) that says what it is.
 const viewsDlg = document.getElementById("views");
@@ -586,10 +597,15 @@ viewsDlg.querySelector(".x").onclick = () => viewsDlg.close();
 
 const pageData = new Map();
 let noStore = false;   // set once the server says a page changed: fetch past any cached copy from then on
-async function loadPage(n) {
-  if (!pageData.has(n)) pageData.set(n, fetch(dataUrl(`p/${n}.json`), noStore ? { cache: "no-store" } : {}).then(r => r.json()));
+function loadPage(n) {
+  if (!pageData.has(n)) {
+    const p = fetch(dataUrl(`p/${n}.json`), noStore ? { cache: "no-store" } : {}).then(r => r.json());
+    p.then(d => { p.done = d; }, () => {});   // the data, once here, for the camera and the page map (they can't wait)
+    pageData.set(n, p);
+  }
   return pageData.get(n);
 }
+const loaded = n => pageData.get(n)?.done;
 
 function faceCanvas(f, side) {
   const key = `${f}:${side}`;
@@ -625,14 +641,12 @@ function drawFace(f, c, side) {
     ["github.com/ruzcko/catalogo-1849", 26, FONT, 0]], 520);
   else if (kind === "about") drawText(g, side, [
     ["THIS EDITION", 44, FONT_SC, 90],
-    ["Every page here is set in type from a machine-read", 30, FONT, 44],
-    ["transcription of the National Archives of the", 30, FONT, 44],
-    ["Philippines' 1973 reprint, read from two scans:", 30, FONT, 44],
-    ["Google's (University of Michigan copy) and the", 30, FONT, 44],
-    ["Filipinas Heritage Library's. Each name keeps its", 30, FONT, 44],
+    ["Set in type from a machine reading of the", 30, FONT, 44],
+    ["National Archives of the Philippines' 1973", 30, FONT, 44],
+    ["reprint, from three scans. Each name keeps its", 30, FONT, 44],
     ["column and line; some readings are uncertain.", 30, FONT, 120],
     ["The 1849 text is in the public domain.", 28, `italic ${FONT}`, 44],
-    ["Transcription CC BY 4.0 · apelyido.ruzcko.com", 26, FONT, 0]], 560);
+    ["Transcription CC BY 4.0 · apelyido.ruzcko.com", 26, FONT, 0]], 604);
   else if (kind === "fin") drawText(g, side, [["FIN.", 64, FONT_SC, 120],
     ["About 60,000 surnames, sent to every province in 1849.", 30, `italic ${FONT}`, 50],
     ["Find yours at apelyido.ruzcko.com", 30, FONT, 0]], 700);
@@ -900,6 +914,11 @@ function startTurn(dir, peek = false) {
   if (!peek && closedBook() && view.tt === 1) { view.tt = READ_TILT; ease(); }   // opening the book: the camera comes round to read it
   if (!peek && (tumble.x || tumble.y)) springBack();                              // and the book settles flat if it was in the hand
   if (!peek && storyOpen && !choreo) closeStory(false, true);                     // turned by hand: the reader has the book
+  if (!peek && choiceOpen) hideChoice();                                          // and the prologue's choice steps aside
+  if (!peek && phone() && view.tz > 1.05) {   // reading close on a phone: out to the whole page, so the leaf turns in view
+    view.tz = 1; view.tx = W / 2; view.ty = 0; view.tt = tiltFor();
+    ease();
+  }
   // Closing a cover: the shadow under the book comes in to the closed book's size with it.
   if (T.cover === "F" && dir < 0) { shadow.scale.x = 0.55; shadow.position.x = W / 2; }
   if (T.cover === "B" && dir > 0) { shadow.scale.x = 0.55; shadow.position.x = -W / 2; }
@@ -944,11 +963,13 @@ function stepTurn() {
 function endTurn() {
   if (!T) return;
   const completed = T.dir > 0 ? T.t >= 0.999 : T.t <= 0.001;
-  const dir = T.dir, onEnd = T.onEnd;
+  const dir = T.dir, onEnd = T.onEnd, jump = T.jump;
   T = null;
   leaf.visible = false;
   castShadow.visible = false;
   if (completed) { if (mode === "single") si += dir; else cur += dir; }
+  // Reading on a phone: a page turned forward opens at its first columns, top; turned back, at its last, bottom.
+  if (completed && !jump) { reader.stop = dir > 0 ? 0 : Infinity; reader.y = dir > 0 ? "top" : "bottom"; reader.col = null; }
   show();
   frame();
   if (onEnd) onEnd(completed);
@@ -980,7 +1001,12 @@ function span() {
 }
 
 function frame() {
-  // The default view: what's open, whole (zooming out smoothly if zoomed in).
+  // The default view: what's open, whole (zooming out smoothly if zoomed in). In the prologue, the page instead; on
+  // a phone, a printed page close enough to read, a few columns at a time.
+  aimToken++;
+  aimPending = false;
+  if (diving) return aimAtPage();
+  if (reading() && !T) return aimRead();
   view.tz = 1;
   view.tt = tiltFor();
   const [x0, x1] = span();
@@ -1011,7 +1037,7 @@ function applyCamera() {
   camera.position.set(x + d * Math.sin(pitch) * Math.sin(yaw), y - d * Math.sin(pitch) * Math.cos(yaw), d * Math.cos(pitch));
   camera.up.set(-Math.sin(yaw), Math.cos(yaw), 0);
   camera.lookAt(x, y, 0);
-  document.getElementById("unzoom").hidden = view.zoom < 1.05;
+  syncControls();
 }
 
 let easing = false;
@@ -1038,15 +1064,189 @@ function ease() {
   step();
 }
 
+// Half the part of the book in view at zoom z (world units): across, and between the bars.
+function halfView(z = view.zoom) {
+  const d = fitDistance() / z, tan = Math.tan(THREE.MathUtils.degToRad(camera.fov / 2));
+  return [d * tan * camera.aspect * freeW(), d * tan * (innerHeight - TOP() - BOT()) / innerHeight];
+}
+const fitIn = (v, a, b, half) => (b - a <= 2 * half ? (a + b) / 2 : Math.max(a + half, Math.min(b - half, v)));
 function clampView() {
   // Keep the view on the pages in view.
-  const [x0, x1] = span();
-  const d = fitDistance() / view.zoom, tan = Math.tan(THREE.MathUtils.degToRad(camera.fov / 2));
-  const halfW = d * tan * camera.aspect * freeW(), halfH = d * tan * (innerHeight - TOP() - BOT()) / innerHeight;
-  const fit = (v, a, b, half) => (b - a <= 2 * half ? (a + b) / 2 : Math.max(a + half, Math.min(b - half, v)));
-  view.tx = fit(view.tx, x0, x1, halfW);
-  view.ty = fit(view.ty, -H / 2, H / 2, halfH);
+  const [x0, x1] = span(), [halfW, halfH] = halfView();
+  view.tx = fitIn(view.tx, x0, x1, halfW);
+  view.ty = fitIn(view.ty, -H / 2, H / 2, halfH);
 }
+
+// ---------- Reading on a phone ----------
+// On a phone held upright, a printed page opens close enough to read (the names about 16 px), a few columns at a
+// time: the reader moves down a column, across to the next columns ("stops"), and on to the next page. Kept for the
+// visit only. whole: the reader asked for the whole page (new pages then open whole too); stop: which columns;
+// y: "top", "bottom" or a world y; zoom: a zoom the reader pinched to (else the reading zoom); col: a column to show
+// (its stop is found when the page is aimed at).
+const reader = { whole: false, stop: 0, y: "top", zoom: null, col: null, n: 1 };
+let aimToken = 0, aimPending = false;
+const phone = () => innerWidth <= 560 && mode === "single";
+const printedFace = () => { const k = FACES[visibleFace()]; return k && k.n && !k.missing ? k : null; };
+function phoneRead() {
+  return phone() && !proOn && !diving && !storyOpen && !choreo && FACES.length > 0 && !closedBook() && !!printedFace();
+}
+const reading = () => phoneRead() && !reader.whole;
+const aimed = () => !aimPending && !T && view.tz > 1.05;   // the reading aim is applied, not waiting on data or a turn
+const shownData = () => { const k = printedFace(); return k ? loaded(k.n) : null; };
+// The zoom that sets the drawn type at about 16 px.
+function readZoom(data) {
+  const tan = Math.tan(THREE.MathUtils.degToRad(camera.fov / 2));
+  const pxPerUnit = (innerHeight / (2 * fitDistance() * tan)) * (W / SCAN_W);   // screen px per scan px, whole page
+  return Math.max(1.5, Math.min(4, 16 / (typeSize(data) * pxPerUnit)));
+}
+// The page's columns, left to right, from the names as drawn (so the typeset views and the scan's own positions
+// both work): {id, x0, x1, y0, y1} in scan px. Kept with the layout, so a new view or new data gets its own.
+const colCache = new WeakMap();
+function columnsOf(data) {
+  const entries = layoutOf(data);
+  if (colCache.has(entries)) return colCache.get(entries);
+  const by = new Map();
+  for (const e of entries) {
+    const id = e[6] || 1, c = by.get(id) || { id, x0: Infinity, x1: -Infinity, y0: Infinity, y1: -Infinity };
+    c.x0 = Math.min(c.x0, e[0]); c.x1 = Math.max(c.x1, e[2]); c.y0 = Math.min(c.y0, e[1]); c.y1 = Math.max(c.y1, e[3]);
+    by.set(id, c);
+  }
+  const cols = [...by.values()].sort((a, b) => a.id - b.id);
+  colCache.set(entries, cols);
+  return cols;
+}
+// The stops at zoom z: as many whole columns as fit across the screen, the view's left edge a little left of the
+// first one's. {x: the camera's x, i: the first column's index}. A stop that lands where the last one did (both at
+// the page's right edge) is dropped.
+function stopsAt(data, z) {
+  const cols = columnsOf(data), [hw] = halfView(z);
+  if (!cols.length) return [{ x: W / 2, i: 0 }];
+  const toW = s => (s / SCAN_W) * W;
+  const avg = cols.reduce((s, c) => s + c.x1 - c.x0, 0) / cols.length;
+  for (let step = Math.max(1, Math.min(cols.length, Math.floor((((2 * hw) / W) * SCAN_W) / avg) || 1)); ; step--) {
+    const stops = [];
+    let fits = true;
+    for (let i = 0; i < cols.length; i += step) {
+      const x = fitIn(toW(cols[i].x0 - 14) + hw, 0, W, hw);
+      const last = cols[Math.min(cols.length, i + step) - 1];
+      if (toW(last.x1) > x + hw + 1e-6 || toW(cols[i].x0) < x - hw - 1e-6) fits = false;   // a column cut off: fewer at a time
+      if (!stops.length || Math.abs(x - stops[stops.length - 1].x) > 1e-6) stops.push({ x, i });
+    }
+    if (fits || step === 1) return stops;
+  }
+}
+const stopsNow = () => { const d = shownData(); return d ? stopsAt(d, reader.zoom || readZoom(d)) : [{ x: view.tx, i: 0 }]; };
+// The stop that shows column id.
+function stopOf(stops, cols, id) {
+  const ci = Math.max(0, cols.findIndex(c => c.id === id));
+  let k = 0;
+  stops.forEach((s, j) => { if (s.i <= ci) k = j; });
+  return k;
+}
+// Aim at reader.stop and reader.y at the reading zoom, once the page's data is here (dropped if the page changes).
+function aimRead() {
+  const k = printedFace(), f = visibleFace(), data = loaded(k.n), token = aimToken;
+  if (!data) {
+    aimPending = true;
+    loadPage(k.n).then(() => { if (token === aimToken && visibleFace() === f) frame(); }, () => {});
+    return;
+  }
+  // Worked out for where the room is going (the foreword's panel may still be sliding away), then put back.
+  const now = { zoom: view.zoom, below: view.below, side: view.side };
+  Object.assign(view, { below: view.tb, side: view.ts });
+  const z = reader.zoom || readZoom(data), stops = stopsAt(data, z);
+  if (reader.col != null) { reader.stop = stopOf(stops, columnsOf(data), reader.col); reader.col = null; }
+  reader.stop = Math.max(0, Math.min(stops.length - 1, reader.stop));
+  reader.n = stops.length;
+  const [, hh] = halfView(z);
+  view.tz = z;
+  view.tt = tiltFor();
+  view.tx = stops[reader.stop].x;
+  view.ty = reader.y === "top" ? H / 2 - hh : reader.y === "bottom" ? -H / 2 + hh : reader.y;
+  view.zoom = z; clampView();   // clamped for where it's going
+  Object.assign(view, now);
+  ease();
+}
+// Read close at a point (world y) in column id; or back out to the whole page.
+function readAt(id, y) {
+  Object.assign(reader, { whole: false, zoom: null, col: id, y });
+  frame();
+}
+function readWhole() {
+  if (aimed()) reader.y = view.ty;   // the line they were on, for coming back
+  reader.whole = true;
+  frame();
+}
+// The column under scan x (or the nearest).
+function columnAt(data, sx) {
+  let best = null, bestD = Infinity;
+  for (const c of columnsOf(data)) {
+    const d = sx < c.x0 ? c.x0 - sx : sx > c.x1 ? sx - c.x1 : 0;
+    if (d < bestD) { best = c; bestD = d; }
+  }
+  return best && best.id;
+}
+// Read close at an entry as drawn ([x0, y0, x1, y1, name, status, col, ...]).
+const readEntry = e => readAt(e[6] || 1, H / 2 - ((e[1] + e[3]) / 2 / SCAN_H) * H);
+// › and ‹ (and the arrow keys, and a swipe) while reading: the next or previous columns, then the next or previous
+// page. Nothing to turn to: back to the columns in view.
+function stepColumns(dir) {
+  if (dir > 0 ? reader.stop < stopsNow().length - 1 : reader.stop > 0) {
+    reader.stop += dir;
+    reader.y = dir > 0 ? "top" : "bottom";
+    frame();
+  } else {
+    turn(dir);
+    if (!T) frame();
+  }
+}
+const stepOrTurn = dir => (reading() && !T ? stepColumns(dir) : turn(dir));
+
+// The page map in the bottom bar: the page, its columns, and (reading close) the part in view. It is the way out to
+// the whole page and back in. Synced from applyCamera, touching the DOM only when something it shows changed.
+const mapBtn = document.getElementById("map"), mapCols = mapBtn.querySelector(".map-cols"), mapView = mapBtn.querySelector(".map-view");
+const MAP = { x: 1.9, y: 1, w: 18.2, h: 30 };   // the page's outline in the map's 22 x 32 box (the page's shape)
+let mapKey = null, ctlKey = null;
+function syncControls() {
+  const k = printedFace(), onMap = phone() && !!k;
+  document.getElementById("unzoom").hidden = view.zoom < 1.05 || onMap;
+  const rd = reading(), close = rd && view.zoom > 1.05;
+  if (document.body.classList.contains("reading") !== close) document.body.classList.toggle("reading", close);
+  if (mapBtn.hidden === onMap) mapBtn.hidden = !onMap;
+  const data = onMap ? loaded(k.n) : null, cols = data ? columnsOf(data) : [];
+  const mk = onMap ? `${k.n}:${pageView}:${cols.length}` : "";
+  if (mk !== mapKey) {   // the columns: a thin line each, where it stands on the page
+    mapKey = mk;
+    mapCols.innerHTML = cols.map(c => {
+      const x = (MAP.x + ((c.x0 + c.x1) / 2 / SCAN_W) * MAP.w).toFixed(1);
+      return `<line x1="${x}" x2="${x}" y1="${(MAP.y + (c.y0 / SCAN_H) * MAP.h).toFixed(1)}" y2="${(MAP.y + (c.y1 / SCAN_H) * MAP.h).toFixed(1)}"/>`;
+    }).join("");
+  }
+  let box = "", label = "Read the columns closer";
+  if (onMap && rd) {
+    const [hw, hh] = halfView(), cl = v => Math.max(0, Math.min(1, v));
+    const fx0 = cl((view.x - hw) / W), fx1 = cl((view.x + hw) / W), fy0 = cl((H / 2 - view.y - hh) / H), fy1 = cl((H / 2 - view.y + hh) / H);
+    if (close) box = [MAP.x + fx0 * MAP.w, MAP.y + fy0 * MAP.h, (fx1 - fx0) * MAP.w, (fy1 - fy0) * MAP.h].map(v => v.toFixed(1)).join(" ");
+    // The columns wholly in view (or, zoomed in past a column's width, the ones whose middle is).
+    const l = view.x - hw - 1e-3, r = view.x + hw + 1e-3, wx = s => (s / SCAN_W) * W;
+    let seen = cols.flatMap((c, i) => (wx(c.x0) >= l && wx(c.x1) <= r ? [i + 1] : []));
+    if (!seen.length) seen = cols.flatMap((c, i) => (wx((c.x0 + c.x1) / 2) >= l && wx((c.x0 + c.x1) / 2) <= r ? [i + 1] : []));
+    const a = seen[0], b = seen[seen.length - 1];
+    if (cols.length && a) label = `${a === b ? `Column ${a}` : `Columns ${a}–${b}`} of ${cols.length}. Show the whole page`;
+    else label = "Show the whole page";
+  }
+  const steps = rd && !T, more = reader.stop < reader.n - 1, less = reader.stop > 0;
+  const ck = `${onMap}|${box}|${label}|${rd}|${steps && more}|${steps && less}`;
+  if (ck === ctlKey) return;
+  ctlKey = ck;
+  if (box) { const [x, y, w, h] = box.split(" "); Object.entries({ x, y, width: w, height: h }).forEach(([a, v]) => mapView.setAttribute(a, v)); }
+  mapView.toggleAttribute("hidden", !box);
+  mapBtn.setAttribute("aria-label", label);
+  mapBtn.setAttribute("aria-pressed", String(rd));
+  document.getElementById("next").setAttribute("aria-label", steps && more ? "Next columns" : "Next page");
+  document.getElementById("prev").setAttribute("aria-label", steps && less ? "Previous columns" : "Previous page");
+}
+mapBtn.onclick = () => { if (reading()) readWhole(); else { reader.whole = false; frame(); } };
 
 // Zoom in on a point, smoothly (a double tap, a search) or at once (pinch, wheel, keys).
 function glideTo(z, wx, wy) {
@@ -1066,7 +1266,7 @@ function zoomTo(z, wx, wy) {
     view.tx = wx - (wx - view.tx) * old / view.zoom;
     view.ty = wy - (wy - view.ty) * old / view.zoom;
   }
-  if (view.zoom === 1) return frame();
+  if (view.zoom === 1 && !(pinch && phoneRead())) return frame();   // (a pinch on a phone decides on release)
   clampView();
   view.x = view.tx; view.y = view.ty;
   render();
@@ -1089,16 +1289,23 @@ function prev() { turn(-1); }
 
 function goToFace(f, animateTurn = true) {
   if (T) finishTurn();
+  Object.assign(reader, { stop: 0, y: "top", col: null });   // a page gone to opens at its first columns (a phone reading close)
   if (mode === "single") {
     let i = SINGLE.indexOf(f);
     if (i < 0) i = Math.max(0, SINGLE.findIndex(x => x >= f));
     if (i === si) return frame(), show();
-    if (animateTurn && !reduceMotion) { si = i - Math.sign(i - si); show(); return turn(Math.sign(i - si)); }
+    if (animateTurn && !reduceMotion) {
+      si = i - Math.sign(i - si);
+      show();
+      turn(Math.sign(i - si));
+      if (T) T.jump = true;   // not "turned back, so the last columns"
+      return;
+    }
     si = i;
   } else {
     const target = f % 2 === 0 ? f / 2 : (f + 1) / 2;
     if (target === cur) return frame(), show();
-    if (animateTurn && !reduceMotion) { cur = target - Math.sign(target - cur); show(); return turn(Math.sign(target - cur)); }
+    if (animateTurn && !reduceMotion) { cur = target - Math.sign(target - cur); show(); turn(Math.sign(target - cur)); if (T) T.jump = true; return; }
     cur = target;
   }
   show();
@@ -1122,7 +1329,7 @@ function updateBar() {
   const help = document.getElementById("help");
   help.hidden = !gap;
   if (gap) {
-    help.querySelector("b").textContent = `Page ${gap.n}`;
+    help.querySelector("b").textContent = `page ${gap.n}`;
     help.querySelector("a").href = `mailto:hello@ruzcko.com?subject=${encodeURIComponent(`Catálogo 1849, page ${gap.n}`)}&body=${encodeURIComponent(
       `Hi! About page ${gap.n} of the Catálogo alfabético de apellidos, which has no transcription yet:\n\n` +
       `[ ] I have a copy (which edition? 1849 original / 1973 National Archives reprint / other)\n` +
@@ -1134,11 +1341,13 @@ function updateBar() {
 
 // ---------- The foreword, beside the book, and the book opening ----------
 // The foreword is optional: museum placards beside the closed book on a wide screen, below it on a phone
-// (index.html). It opens on every visit to the front door and folds away to the tab at the left edge; a link to a
-// page, a name or an entry goes straight there. As the placards scroll, the book acts each one (BEATS). A hand on
-// the book stops the beat, and a page turned by hand folds the foreword away, so the reader can read.
+// (index.html). It opens from its tab at the left edge, the ? panel or the prologue's "Read the full history", and
+// folds away to the tab. As the placards scroll, the book acts each one (BEATS). A hand on the book stops the beat,
+// and a page turned by hand folds the foreword away, so the reader can read.
 const story = document.getElementById("story"), storyTab = document.getElementById("storytab"), storyX = document.getElementById("storyx");
+const skipTo = document.getElementById("skipto");
 let storyOpen = false, choreo = false;                        // choreo: a beat is turning the pages, not the reader
+let proOn = false, diving = false, choiceOpen = false;        // the prologue is running; its camera is on the page; its choice is on the wall
 const beside = () => innerWidth >= 760;                       // the placards sit beside the book, not below it
 const PANEL = 0.42;                                           // on a phone, the book's share of the screen, from the top
 function placeStory() {   // beside the book, between the bars; or below it, and the book's view makes room above
@@ -1148,14 +1357,21 @@ function placeStory() {   // beside the book, between the bars; or below it, and
   story.style.bottom = side ? `${BOT()}px` : "0";
   storyX.style.top = `${top + 10}px`;
   storyX.hidden = !storyOpen;
+  skipTo.style.top = `${top + 10}px`;   // at the panel's top right, outside its scroll (and its top fade)
+  skipTo.hidden = !storyOpen;
   dots.hidden = !storyOpen;
   dots.classList.toggle("below", !side);
   dots.style.top = side ? "" : `${top + 14}px`;
   document.body.classList.toggle("foreword", storyOpen);
-  view.ts = storyOpen && side ? story.offsetWidth : 0;
-  view.tb = storyOpen && !side ? innerHeight - top : 0;
+  // The prologue's choice takes the same place, between the bars (both are shown with it).
+  choice.style.top = `${top}px`;
+  choice.style.bottom = `${BOT()}px`;
+  const room = storyOpen ? story : choiceOpen ? choice : null;
+  view.ts = room && side ? room.offsetWidth : 0;
+  view.tb = room && !side ? innerHeight - top - (storyOpen ? 0 : BOT()) : 0;
 }
 function showStory(fromTop = false) {
+  hideChoice();   // the foreword takes the choice's place on the wall
   storyOpen = true;
   story.classList.remove("out");
   storyTab.setAttribute("aria-expanded", "true");
@@ -1168,6 +1384,7 @@ function showStory(fromTop = false) {
   }
   placeStory();
   if (fromTop) { view.side = view.ts; view.below = view.tb; }   // opened with the page: the book starts in its place, no glide
+  if (phone() && view.tz > 1.05) frame();                         // reading close on a phone: the whole page, above it
   ease();
   beatNow = -1;
   onStoryScroll();
@@ -1179,6 +1396,7 @@ function closeStory(open, quiet = false) {
   story.classList.add("out");
   storyTab.setAttribute("aria-expanded", "false");
   placeStory();
+  if (reading()) frame();   // a phone: back to reading close
   ease();
   if (open) openBook(reduceMotion ? 0 : 450); else if (!quiet) inviteOpen(600);
 }
@@ -1213,7 +1431,7 @@ function onStoryScroll() {
 story.addEventListener("scroll", onStoryScroll, { passive: true });
 storyTab.onclick = () => showStory();
 storyX.onclick = () => closeStory(false);
-document.getElementById("skipto").onclick = () => closeStory(false);
+skipTo.onclick = () => closeStory(false);
 story.querySelector(".open").onclick = () => closeStory(true);
 
 // The beats: what the book does for each placard. Each is a sequence of turns; a new beat, a hand on the book or
@@ -1331,7 +1549,7 @@ canvas.addEventListener("pointerleave", () => { canvas.style.cursor = ""; if (!c
 function inviteOpen(delay) {
   if (document.hidden) { addEventListener("visibilitychange", () => inviteOpen(delay), { once: true }); return; }
   setTimeout(() => {
-    if (invited || storyOpen || !frontClosed()) return;
+    if (invited || storyOpen || proOn || !frontClosed()) return;
     invited = true;
     const touch = matchMedia("(hover: none)").matches;
     toast(touch ? "Tap the book to open it" : "Click the book to open it");
@@ -1341,6 +1559,191 @@ function inviteOpen(delay) {
 document.getElementById("restory").onclick = () => {
   document.getElementById("about").close();
   showStory(true);
+};
+
+// ---------- The prologue ----------
+// A first visit with no link to a page, a name or an entry: the cover opens and the camera goes down onto the
+// right-hand page until it fills the screen; the story is written on that page (#prologue, over the canvas), five
+// pages with a turn between them; then the camera comes back out to the room, where the choice waits on the wall
+// (#choice). It shows once (localStorage "prologue"); the ? panel's Prologue plays it again.
+const regRows = cells => Array.from({ length: 7 }, (_, k) => `<div>${cells(k)}</div>`).join("");
+const PRO = [
+  { pic: `<div class="pro-word"><span class="pro-name pro-w" style="--dur: 1.2s">Maliuag</span><span class="pro-gloss">“difficult”</span></div>`,
+    h: "One name each.",
+    p: "A Tagalog child was named for the birth: Maliuag, “difficult”, for a hard one.",
+    src: "Source: Colin, <i>Labor evangélica</i> (1663), in Blair &amp; Robertson, <i>The Philippine Islands</i> 40:57–59" },
+  { pic: `<div class="pro-reg" role="img" aria-label="A register of seven rows, each one de los Santos">${regRows(k => `<span class="pro-w" style="--k: ${k}">de los Santos</span>`)}</div>`,
+    h: "Thousands with one saint’s name.",
+    p: "By 1849 people took saints’ names as they pleased, and few families passed a surname from parent to child.",
+    src: "Source: Clavería’s decree, preamble, 1973 National Archives reprint, p. x" },
+  { pic: `<div class="pro-reg pro-q" role="img" aria-label="The same register, with a question mark beside every row">${regRows(k => `<span>de los Santos</span><span class="pro-w" style="--k: ${k}">?</span>`)}</div>`,
+    h: "No one could tell who was who.",
+    p: "The government wanted every family in one register, for tribute and labour service. The tax rolls and the parish books could not say who was who.",
+    src: "Source: the decree, preamble, p. x, and Arts. 22–23, p. xii" },
+  { pic: `<div class="pro-frame"><img class="pro-ink" src="/img/claveria.jpg" width="260" height="371" alt="Portrait of Narciso Clavería y Zaldúa"></div>`,
+    h: "21 November 1849.",
+    p: "Governor-General Narciso Clavería ordered a book of surnames: Spanish names, native words, plants, places. Every family without one was to take one from it.",
+    src: "Source: the decree, preamble and Arts. 1–3, 1973 reprint, p. x. Portrait: Museo del Prado, public domain." },
+  { pic: `<div class="pro-frame"><img class="pro-ink pro-cover" src="/img/catalogo-1849.jpg" width="520" height="763" alt="Cover of the 1973 reprint of the Catálogo alfabético de apellidos"></div>`,
+    h: "One copy to every province.",
+    p: "Each town got its share of the pages, and each head of family chose a name from them, or was given one.",
+    src: "Source: the decree, Arts. 1–3, p. x; Abella, introduction, pp. vii–viii" }];
+const pro = document.getElementById("prologue"), proPage = pro.querySelector(".pro-page");
+const proContent = proPage.querySelector(":scope > .pro-content"), proLeaf = pro.querySelector(".pro-leaf"), proGhost = pro.querySelector(".pro-ghost");
+const proDots = pro.querySelector(".pro-dots"), proPrevBtn = pro.querySelector('[data-go="-1"]');
+proDots.innerHTML = PRO.map((x, i) => `<button type="button" data-n="${i + 1}" aria-label="Page ${i + 1}"></button>`).join("");
+const choice = document.getElementById("choice"), yourName = document.getElementById("yourname");
+let proAt = 0, proRun = 0, proTimers = [], proBack = null, choiceTimer, picked = null;   // picked: a surname chosen from search
+// A step of this run of the prologue, dropped if it has ended (or started over) by then.
+const proLater = (fn, ms) => { const run = proRun; proTimers.push(setTimeout(() => { if (run === proRun && proOn) fn(); }, ms)); };
+
+// The camera, inside: straight down onto the right-hand page (the page in view, on a phone), near enough that the
+// page runs off every edge of the screen. From frame(), so a resize or the end of a turn aims here again.
+function aimAtPage() {
+  const tan = Math.tan(THREE.MathUtils.degToRad(camera.fov / 2));
+  view.tt = 0;
+  view.tx = W / 2;
+  view.ty = 0;
+  view.tz = (fitDistance() * tan) / (0.86 * Math.min(H / 2, W / 2 / camera.aspect));
+  ease();
+}
+function liftCover(dur) {   // the front cover opens, taking it from wherever a hover has lifted it
+  if (T && T.dir > 0 && frontClosed()) { peeking = false; T.hold = false; view.tt = READ_TILT; ease(); settle(1, false, dur); }
+  else turn(1, dur);
+}
+function startPrologue() {
+  if (proOn) return;
+  if (document.hidden) { addEventListener("visibilitychange", startPrologue, { once: true }); return; }
+  proOn = true;
+  proRun++;
+  proBack = document.activeElement;
+  if (storyOpen) closeStory(false, true);
+  hideChoice();
+  hideLabel();
+  hits.hidden = true;
+  document.getElementById("toast").hidden = true;
+  document.body.classList.add("prologue");        // the bars step back (still laid out, so the room doesn't re-frame)
+  for (const el of document.body.children) if (el !== pro) el.inert = true;
+  pro.hidden = false;
+  pro.classList.remove("in");
+  proAt = 0;
+  proContent.innerHTML = "";
+  proLeaf.hidden = proGhost.hidden = true;
+  pro.focus({ preventScroll: true });
+  for (const p of PRO) for (const [, src] of p.pic.matchAll(/src="([^"]+)"/g)) new Image().src = src;
+  // Shut on its front, the cover lifts first; open anywhere else, the book is at its first spread at once.
+  if (frontClosed()) proLater(() => { liftCover(900); proLater(dive, reduceMotion ? 0 : 600); }, reduceMotion ? 0 : 450);
+  else { if (T) finishTurn(); if (at() !== 1) jumpTo(1); dive(); }
+}
+function dive() {   // down onto the page; it's laid over the canvas once the camera has landed (2.5 s at most)
+  diving = true;
+  frame();
+  const start = performance.now();
+  const landed = () => Math.abs(view.zoom - view.tz) <= 0.03 * view.tz && Math.abs(view.tilt - view.tt) < 0.01;
+  const wait = () => { if (reduceMotion || landed() || performance.now() - start > 2500) proShow(1); else proLater(wait, 40); };
+  wait();
+}
+const proHTML = p => `<div class="pro-pic">${p.pic}</div><h2 class="pro-h">${p.h}</h2><p class="pro-p">${p.p}</p><p class="pro-src">${p.src}</p>`;
+// Page n of the prologue. "turn" (›): the old page, as a leaf, swings away over the new one; "fade" (‹, the dots,
+// and every change with reduced motion): a quick cross-fade. The new page's picture is drawn in as it arrives.
+function proShow(n, how) {
+  if (n < 1 || n > PRO.length || n === proAt) return;
+  const first = !proAt, turned = how === "turn" && !reduceMotion;
+  if (!first) {
+    const over = turned ? proLeaf : proGhost;
+    over.querySelector(".pro-content").innerHTML = proContent.innerHTML;
+    over.hidden = false;
+    over.classList.remove("turn", "go");
+    void over.offsetWidth;
+    over.classList.add(turned ? "turn" : "go");
+  }
+  proAt = n;
+  proContent.innerHTML = proHTML(PRO[n - 1]);
+  proContent.style.setProperty("--d", `${first ? 0.35 : turned ? 0.45 : 0.1}s`);
+  proContent.classList.toggle("pro-quick", !first && !turned);
+  proContent.classList.remove("pro-in");
+  void proContent.offsetWidth;
+  proContent.classList.add("pro-in");
+  pro.classList.add("in");
+  pro.querySelector(".pro-count").textContent = `${n} of ${PRO.length}`;
+  [...proDots.children].forEach((b, i) => b.setAttribute("aria-current", i + 1 === n ? "true" : "false"));
+  proPrevBtn.disabled = n === 1;
+  if (!pro.contains(document.activeElement)) pro.focus({ preventScroll: true });   // ‹ was focused and is now off
+}
+const proNext = () => { if (proAt === PRO.length) endPrologue(); else if (proAt) proShow(proAt + 1, "turn"); };
+const proPrev = () => { if (proAt) proShow(proAt - 1, "fade"); };
+proLeaf.addEventListener("animationend", e => { if (e.target === proLeaf) { proLeaf.hidden = true; proLeaf.classList.remove("turn"); } });
+proGhost.addEventListener("animationend", e => { if (e.target === proGhost) { proGhost.hidden = true; proGhost.classList.remove("go"); } });
+pro.querySelector('[data-go="1"]').onclick = proNext;
+proPrevBtn.onclick = proPrev;
+proDots.onclick = e => { const b = e.target.closest("button[data-n]"); if (b) proShow(+b.dataset.n, "fade"); };
+pro.querySelector(".pro-skip").onclick = () => endPrologue();
+let swipe = null;   // a swipe of 40 px or more across the page turns it
+proPage.addEventListener("pointerdown", e => { swipe = { x: e.clientX, y: e.clientY }; });
+proPage.addEventListener("pointercancel", () => { swipe = null; });
+proPage.addEventListener("pointerup", e => {
+  if (!swipe) return;
+  const dx = e.clientX - swipe.x, dy = e.clientY - swipe.y;
+  swipe = null;
+  if (Math.abs(dx) >= 40 && Math.abs(dx) > Math.abs(dy)) { if (dx < 0) proNext(); else proPrev(); }
+});
+function proTab(e) {   // Tab and Shift+Tab go round the page's controls
+  e.preventDefault();
+  const f = [...pro.querySelectorAll("button:not(:disabled)")], n = f.length, i = f.indexOf(document.activeElement);
+  f[i < 0 ? (e.shiftKey ? n - 1 : 0) : (i + (e.shiftKey ? -1 : 1) + n) % n].focus();
+}
+// Skip, Escape, › on the last page: the page fades, the camera comes back out to the room and the choice appears.
+// cut: a link arrived, so it ends at once and the link is followed instead.
+function endPrologue(cut = false) {
+  if (!proOn) return;
+  proOn = false;
+  proRun++;
+  proTimers.forEach(clearTimeout);
+  proTimers = [];
+  try { localStorage.setItem("prologue", "seen"); } catch {}
+  diving = false;
+  for (const el of document.body.children) el.inert = false;
+  document.body.classList.remove("prologue");
+  pro.classList.remove("in");
+  const back = proBack && proBack !== document.body && proBack.isConnected && !proBack.closest("dialog:not([open])") ? proBack : null;
+  if (cut) { pro.hidden = proLeaf.hidden = proGhost.hidden = true; back?.focus({ preventScroll: true }); return; }
+  const run = proRun;
+  setTimeout(() => { if (run === proRun) pro.hidden = proLeaf.hidden = proGhost.hidden = true; }, 450);
+  setTimeout(() => {   // the page has begun to fade: out to the room, with the choice beside the book (under it on a phone)
+    if (run !== proRun) return;
+    showChoice();
+    (back || choice.querySelector(".choice-open")).focus({ preventScroll: true });
+  }, reduceMotion ? 0 : 250);
+}
+function nameLink() {   // "See your name's story": on Apelyido, with the surname picked from search this visit
+  const name = picked && !unread(picked) ? picked : null;
+  yourName.href = `https://apelyido.ruzcko.dev/${name ? `#s=${encodeURIComponent(name)}` : ""}`;
+  yourName.textContent = name ? `See the story of ${name[0].toUpperCase()}${name.slice(1)}` : "See your name’s story";
+}
+function showChoice() {
+  choiceOpen = true;
+  nameLink();
+  choice.hidden = false;
+  choice.classList.remove("in");
+  placeStory();
+  frame();
+  clearTimeout(choiceTimer);
+  choiceTimer = setTimeout(() => choice.classList.add("in"), reduceMotion ? 0 : 700);
+}
+function hideChoice() {   // its buttons, a tap or a turn on the book: the book has the room again
+  if (!choiceOpen) return;
+  choiceOpen = false;
+  clearTimeout(choiceTimer);
+  choice.classList.remove("in");
+  choice.hidden = true;
+  placeStory();
+  ease();
+}
+choice.querySelector(".choice-open").onclick = () => { hideChoice(); goToPage(PAGES[0].n); };
+choice.querySelector(".choice-story").onclick = () => { hideChoice(); showStory(true); };
+document.getElementById("replay").onclick = () => {
+  document.getElementById("about").close();
+  startPrologue();
 };
 
 // Clean addresses: /58 is a page, /fabella a name, /58/glubig an entry to help read (/58/glubig-2 for a second
@@ -1399,6 +1802,8 @@ async function choose([name, pages]) {
   q.blur();
   topBar.classList.remove("searching");
   q.value = name;
+  picked = name;
+  nameLink();
   const n = pages[0];
   highlight = { n, name };
   const f = faceOfPage(n);
@@ -1407,7 +1812,8 @@ async function choose([name, pages]) {
   goToPage(n, false);
   const data = await loadPage(n);
   const e = layoutOf(data).find(x => x[4] === name);
-  if (e) {
+  if (e && phone()) readEntry(e);   // a phone: read close, the name's columns in view and the name mid-screen
+  else if (e) {
     const pageX = (inView().find(v => v.f === f) || { x0: 0 }).x0;
     const wx = pageX + ((e[0] + e[2]) / 2 / SCAN_W) * W, wy = H / 2 - ((e[1] + e[3]) / 2 / SCAN_H) * H;
     setTimeout(() => glideTo(narrow() ? 3.2 : 4, wx, wy), reduceMotion ? 0 : 350);
@@ -1728,7 +2134,7 @@ canvas.addEventListener("pointerdown", e => {
     if (drag?.turning && T) settle(T.dir > 0 ? 0 : 1, true);   // a second finger: let the page fall back
     drag = null;
   } else drag = { x: e.clientX, y: e.clientY, vx: view.tx, vy: view.ty, moved: false, t: performance.now(),
-                  w: worldAt(e.clientX, e.clientY), turning: false, trail: [] };
+                  w: worldAt(e.clientX, e.clientY), turning: false, trail: [], axis: null, path: [] };
 });
 canvas.addEventListener("pointermove", e => {
   if (!pointers.has(e.pointerId)) return;
@@ -1741,6 +2147,26 @@ canvas.addEventListener("pointermove", e => {
   if (!drag) return;
   const dx = e.clientX - drag.x, dy = e.clientY - drag.y;
   if (Math.hypot(dx, dy) > 6) { drag.moved = true; canvas.classList.add("dragging"); }
+  // Reading close on a phone: one way at a time. Up and down runs along the columns; sideways follows the finger
+  // (stretching past the first and last columns), and on release goes on to the next columns or back.
+  if (drag.axis || (view.zoom > 1.05 && reading() && !T && Math.hypot(dx, dy) > 8)) {
+    drag.axis ||= Math.abs(dx) > Math.abs(dy) ? "x" : "y";
+    const perPx = (2 * Math.tan(THREE.MathUtils.degToRad(camera.fov / 2)) * camera.position.z) / innerHeight;
+    drag.path.push([performance.now(), drag.axis === "x" ? e.clientX : e.clientY]);
+    if (drag.path.length > 30) drag.path.shift();
+    if (drag.axis === "y") {
+      view.ty = drag.vy + dy * perPx;
+      clampView();
+    } else {
+      const stops = stopsNow(), a = stops[0].x, b = stops[stops.length - 1].x;
+      let x = drag.vx - dx * perPx;
+      if (x < a) x = a + (x - a) * 0.35; else if (x > b) x = b + (x - b) * 0.35;
+      view.tx = x;
+    }
+    view.x = view.tx; view.y = view.ty;
+    render();
+    return;
+  }
   if (view.zoom > 1.05 && drag.moved) {
     const perPx = (2 * Math.tan(THREE.MathUtils.degToRad(camera.fov / 2)) * camera.position.z) / innerHeight;
     view.tx = drag.vx - dx * perPx;
@@ -1794,9 +2220,32 @@ const up = e => {
   pointers.delete(e.pointerId);
   canvas.classList.remove("dragging");
   resumeBeat();
-  if (pinch) { if (pointers.size < 2) pinch = null; drag = null; return; }
+  if (pinch) {
+    if (pointers.size < 2) { pinch = null; if (phoneRead()) pinched(); }
+    drag = null;
+    return;
+  }
   if (!drag) return;
   if (drag.tumbling) { drag = null; springBack(); return; }   // let go: the book settles back onto the desk
+  if (drag.axis) {   // reading close on a phone
+    const now = performance.now(), path = drag.path.filter(([t]) => now - t <= 100);
+    const [t0, p0] = path[0] || [0, 0], [t1, p1] = path[path.length - 1] || [1, 0];
+    const v = path.length > 1 ? (p1 - p0) / Math.max(1, t1 - t0) : 0;   // px per ms, over the last 100 ms
+    if (drag.axis === "y") {   // let go: it runs on a little (300 ms of the finger's speed, a screen at most)
+      const perPx = (2 * Math.tan(THREE.MathUtils.degToRad(camera.fov / 2)) * camera.position.z) / innerHeight;
+      view.ty += Math.max(-innerHeight, Math.min(innerHeight, v * 300)) * perPx;
+      clampView();
+      reader.y = view.ty;
+      ease();
+    } else {
+      const dx = e.clientX - drag.x, cancel = e.type === "pointercancel";
+      if (!cancel && (v < -0.45 || (dx < -48 && v < 0.45))) stepColumns(1);
+      else if (!cancel && (v > 0.45 || (dx > 48 && v > -0.45))) stepColumns(-1);
+      else frame();   // back to the columns in view
+    }
+    drag = null;
+    return;
+  }
   if (drag.turning && T) {
     // Let go: finish the turn if it's past halfway or was flicked, otherwise let the page fall back.
     const [t0, x0] = drag.trail[0] || [0, e.clientX], [t1, x1] = drag.trail[drag.trail.length - 1] || [1, e.clientX];
@@ -1808,6 +2257,7 @@ const up = e => {
     drag = null;
     return;
   }
+  if (!drag.moved && choiceOpen && overBook(e.clientX, e.clientY)) { drag = null; hideChoice(); return; }   // a tap on the book: the choice steps aside
   if (!drag.moved && view.zoom <= 1.05 && closedBook()) {   // a tap on the shut book: open it, or read a part's label
     const part = partAt(e.clientX, e.clientY);
     if (part && part !== "cover") { drag = null; showLabel(part, e.clientX, e.clientY); return; }
@@ -1816,8 +2266,10 @@ const up = e => {
   if (!drag.moved) {
     const now = performance.now();
     if (now - lastTap < 300) {
-      const p = worldAt(e.clientX, e.clientY);
-      if (view.zoom > 1.05) frame(); else glideTo(narrow() ? 3 : 3.5, p.x, p.y);
+      const p = worldAt(e.clientX, e.clientY), data = phoneRead() && shownData();
+      if (phoneRead()) {   // a phone: out to the whole page, or in to read the tapped column, at the tapped line
+        if (view.zoom > 1.05) readWhole(); else readAt(data ? columnAt(data, (p.x / W) * SCAN_W) : null, p.y);
+      } else if (view.zoom > 1.05) frame(); else glideTo(narrow() ? 3 : 3.5, p.x, p.y);
       lastTap = 0;
     } else {
       lastTap = now;
@@ -1835,14 +2287,25 @@ const up = e => {
 };
 canvas.addEventListener("pointerup", up);
 canvas.addEventListener("pointercancel", up);
+// A pinch let go on a phone: near the whole page, the whole page; else reading at that zoom, at the nearest columns.
+function pinched() {
+  if (view.zoom < 1.3) { reader.whole = true; return frame(); }
+  const data = shownData();
+  Object.assign(reader, { whole: false, zoom: view.zoom, y: view.ty, col: null });
+  if (data) {
+    const stops = stopsAt(data, view.zoom);
+    reader.stop = stops.reduce((k, s, j) => (Math.abs(s.x - view.tx) < Math.abs(stops[k].x - view.tx) ? j : k), 0);
+  }
+  frame();
+}
 canvas.addEventListener("wheel", e => {
   e.preventDefault();
   const p = worldAt(e.clientX, e.clientY);
   zoomTo(view.zoom * Math.exp(-e.deltaY * 0.0015), p.x, p.y);
 }, { passive: false });
 
-document.getElementById("next").onclick = next;
-document.getElementById("prev").onclick = prev;
+document.getElementById("next").onclick = () => stepOrTurn(1);   // reading close on a phone: the next columns first
+document.getElementById("prev").onclick = () => stepOrTurn(-1);
 document.getElementById("unzoom").onclick = frame;
 document.getElementById("layout").onclick = openViews;
 document.getElementById("info").onclick = () => document.getElementById("about").showModal();
@@ -1890,6 +2353,7 @@ const openSearch = () => topBar.classList.add("searching");
 document.getElementById("searchbtn").onclick = () => { openSearch(); q.focus(); };
 const closeSearch = () => { if (!q.value && document.activeElement !== q) topBar.classList.remove("searching"); };
 q.addEventListener("blur", () => setTimeout(closeSearch, 200));
+q.addEventListener("focus", () => hideChoice());   // searching: the prologue's choice steps aside, as for a tap on the book
 document.addEventListener("pointerdown", e => { if (!topBar.contains(e.target)) setTimeout(closeSearch, 0); });   // a tap elsewhere
 
 // Light or dark: the device's setting until the reader picks one (kept, and applied before the page paints).
@@ -1915,13 +2379,21 @@ themeBtn.onclick = () => {
 darkQuery.addEventListener?.("change", themeButton);
 themeButton();
 addEventListener("keydown", e => {
+  if (proOn) {   // the prologue has the keys, from the moment it starts (Escape works during the dive too)
+    if (e.key === "Escape") { e.preventDefault(); endPrologue(); }
+    else if (e.key === "ArrowRight") proNext();
+    else if (e.key === "ArrowLeft") proPrev();
+    else if (e.key === "Tab") proTab(e);
+    return;
+  }
   if (e.key === "Escape" && storyOpen && !document.querySelector("dialog[open]")) { closeStory(false); return; }
+  if (e.key === "Escape" && choiceOpen && !document.querySelector("dialog[open]")) { hideChoice(); return; }
   if (e.target.closest?.("input, textarea, select, dialog, #story")) return;
-  if (e.key === "ArrowRight") next();
-  else if (e.key === "ArrowLeft") prev();
+  if (e.key === "ArrowRight") stepOrTurn(1);
+  else if (e.key === "ArrowLeft") stepOrTurn(-1);
   else if (e.key === "+" || e.key === "=") zoomTo(view.zoom * 1.4, view.x, view.y);
   else if (e.key === "-") zoomTo(view.zoom / 1.4, view.x, view.y);
-  else if (e.key === "Escape") frame();
+  else if (e.key === "Escape") { if (reading()) readWhole(); else frame(); }
   else if (e.key === "/") { e.preventDefault(); q.focus(); }
 });
 
@@ -1937,6 +2409,7 @@ function render() {
   });
 }
 function resize() {
+  if (reading() && aimed()) reader.y = view.ty;   // reading close: the same line after (the phone's keyboard, say)
   placeStory();
   view.side = view.ts;
   view.below = view.tb;
@@ -1946,6 +2419,7 @@ function resize() {
   if (FACES.length && setMode(wantMode())) { if (T) finishTurn(); show(); }
   frame();
   updateBar();
+  viewButton();
 }
 addEventListener("resize", resize);
 
@@ -2013,9 +2487,13 @@ function edgeShadow() {
   return t;
 }
 
+// An entry of data.e as drawn in this view (found by its column and line: the typeset views move it).
+const drawn = (data, e) => layoutOf(data).find(x => x[6] === e[6] && x[7] === e[7]) || e;
+
 // For checking in the browser console.
 window.__book = { view, scene, shadow, leaf, poseLeaf, startTurn, settle, partAt, tumble, book, renderer, key, ease, get easing() { return easing; }, get lite() { return lite; }, get T() { return T; }, get mode() { return mode; },
   get cur() { return cur; }, get si() { return si; }, goToPage, next, prev, render,
+  reader, setView, stopsAt, columnsOf, halfView, shownData, layoutOf, readZoom,
   snap() { view.x = view.tx; view.y = view.ty; render(); } };
 
 // ---------- Start ----------
@@ -2033,6 +2511,7 @@ async function followPath(path) {
     if (page.missing) return true;
     const data = await loadPage(page.n);
     const e = data.e.filter(x => x[4] === name)[(+k || 1) - 1];
+    if (e && phone()) readEntry(drawn(data, e));   // a phone: the name in view (behind its reading help, if that opens)
     if (e && e[5] >= 3) { openEntry({ page, scan: data.scan, e }); }
     else if (e) { highlight = { n: page.n, name }; redrawAll(); }
     else toast(`“${name}” isn't on page ${page.n} any more: readers may have fixed it.`);
@@ -2055,6 +2534,7 @@ async function follow(hash) {
       goToPage(page.n, false);
       const data = await loadPage(page.n);
       const e = data.e.find(x => x[6] === +ent[2] && x[7] === +ent[3]);
+      if (e && phone()) readEntry(drawn(data, e));
       if (e) openEntry({ page, scan: data.scan, e });   // an entry's link opens it, sure or not
       return true;
     }
@@ -2067,10 +2547,15 @@ async function follow(hash) {
   if (m) { goToPage(+m[1], false); return true; }
   return false;
 }
-addEventListener("hashchange", () => follow(location.hash));
+addEventListener("hashchange", () => {   // a link while the prologue runs ends it, and the link is followed
+  if (proOn) endPrologue(true);
+  hideChoice();
+  follow(location.hash);
+});
 dlg.addEventListener("close", () => updateBar());   // back to the page's address
 
 (async () => {
+  const hash = location.hash, path = location.pathname;   // first, before a resize (updateBar) rewrites the address
   const pages = fetch(dataUrl("pages.json")).then(r => r.json());
   await Promise.all([document.fonts.load(`40px ${FONT}`), document.fonts.load(`40px ${FONT_SC}`), document.fonts.load(`italic 40px ${FONT}`), coverReady]).catch(() => {});
   PAGES = await pages;
@@ -2080,7 +2565,6 @@ dlg.addEventListener("close", () => updateBar());   // back to the page's addres
   LEAVES = FACES.length / 2;
   SINGLE = FACES.map((k, f) => f).filter(f => FACES[f] != null && FACES[f] !== "endpaper");
   mode = wantMode();
-  const hash = location.hash, path = location.pathname;   // before resize() rewrites them
   resize();
   // Start where the camera is going, not gliding there from the spine (a glide that stalls in a hidden tab).
   Object.assign(view, { x: view.tx, y: view.ty, zoom: view.tz, tilt: view.tt, dip: view.td });
@@ -2096,6 +2580,9 @@ dlg.addEventListener("close", () => updateBar());   // back to the page's addres
     showSpread();
     Object.assign(view, { tilt: view.tt });
     render();
-    showStory(true);   // the foreword beside the closed book (below it on a phone), every time at the front door
+    let seen = false;
+    try { seen = localStorage.getItem("prologue") === "seen"; } catch {}
+    if (seen) openBook(400);   // the cover lifts; the foreword waits behind its tab and in the ? panel
+    else startPrologue();      // a first visit: the prologue, inside the book
   }
 })();
