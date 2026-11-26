@@ -17,7 +17,7 @@ This is a machine-read, partly hand-checked list of the names in that book.
 
 Every page is covered, including the eight (62–63, 66–67, 70–71, 74–75; 3,273 names) that the Issuu scan skips. Two OCR readings agree on 26,118 names; where they differ (26,652), the more likely one is kept, with a third reading, from a microfilm, to break ties, and the other readings are recorded. The book prints about 60,662 names: 153 lines are here as `?` because no scan could read them, and about 1,500 are still missing.
 
-This is the first open, searchable list of the book's names that we know of. It powers the "The book" chapter of [Apelyido](https://apelyido.ruzcko.com).
+This is the first open, searchable list of the book's names that we know of. It powers the "The book" chapter of [Apelyido](https://apelyido.ruzcko.dev).
 
 ## Source and credit
 
@@ -28,7 +28,7 @@ This is the first open, searchable list of the book's names that we know of. It 
   - The **Filipinas Heritage Library (Ayala Foundation)**: [Catálogo alfabético de apellidos on Issuu](https://issuu.com/filipinasheritagelibrary/docs/catalogo_alfabetico_de_apellidos) (910 pixels wide, 133 pages). Thank you for preserving this book and making it accessible.
   - **FamilySearch**'s microfilm of the reprint (catalogued TN-390531, filmed 2021): greyscale, about 1,500 pixels wide, all 141 pages. Used only for its text, as a third reading; its images aren't published.
 - **The virtual book's images:** the reprint's cover and Narciso Clavería's portrait (Museo del Prado), both public domain, via Wikimedia Commons (`book/img/`).
-- **Transcription:** all three scans read with [Surya](https://github.com/datalab-to/surya) OCR and with a recognizer trained on the book's own typeface ([Kraken](https://kraken.re)), combined line by line, corrected using the book's alphabetical order, checked against hand-typed pages, by [Apelyido](https://apelyido.ruzcko.com).
+- **Transcription:** all three scans read with [Surya](https://github.com/datalab-to/surya) OCR and with a recognizer trained on the book's own typeface ([Kraken](https://kraken.re)), combined line by line, corrected using the book's alphabetical order, checked against hand-typed pages, by [Apelyido](https://apelyido.ruzcko.dev).
 
 ### How the scans are combined
 
@@ -140,7 +140,7 @@ The order, from votes to the published book:
 
 The transcription is released under **[CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)**. You may use it for anything, including commercially, as long as you credit it, for example:
 
-> *Catálogo alfabético de apellidos (1849), open transcription by Apelyido (apelyido.ruzcko.com), from the National Archives of the Philippines' 1973 reprint, digitized by Google from the University of Michigan's copy, with a second reading from the Filipinas Heritage Library's scan.*
+> *Catálogo alfabético de apellidos (1849), open transcription by Apelyido (apelyido.ruzcko.dev), from the National Archives of the Philippines' 1973 reprint, digitized by Google from the University of Michigan's copy, with a second reading from the Filipinas Heritage Library's scan.*
 
 The underlying 1849 text is in the public domain.
 
