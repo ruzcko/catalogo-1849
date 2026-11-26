@@ -131,7 +131,7 @@ def main():
     ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     ap.add_argument("votes", help="the votes export (JSON)")
     ap.add_argument("--min-votes", type=int, default=2, help="votes the leading reading needs to come up (default 2)")
-    ap.add_argument("--crops", default="https://apelyido.ruzcko.com/scan/", help="where the crop strips are served")
+    ap.add_argument("--crops", default="https://apelyido.ruzcko.dev/scan/", help="where the crop strips are served")
     ap.add_argument("--strips", help="a local folder of <page>.webp strips, instead of --crops")
     ap.add_argument("--port", type=int, default=0, help="port for the review page (default: any free one)")
     ap.add_argument("--write", action="store_true", help="write corrections.csv from the decisions so far and stop")

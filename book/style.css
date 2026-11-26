@@ -282,7 +282,7 @@ body.reading .bar.bottom::before { bottom: 0; top: -16px; background: linear-gra
 .story .plate { margin: 0 0 18px; }
 .story .plate img { display: block; height: 170px; width: auto; border-radius: 3px; box-shadow: 0 10px 30px rgba(0,0,0,.35); }
 .story .plate.scan .img { width: min(100%, 300px); aspect-ratio: 4 / 3; border-radius: 3px; box-shadow: 0 10px 30px rgba(0,0,0,.35);
-  background: var(--plate-bg) url("https://apelyido.ruzcko.com/scan/pages/1/2.webp") 22% 16% / 330% auto no-repeat; }
+  background: var(--plate-bg) url("https://apelyido.ruzcko.dev/scan/pages/1/2.webp") 22% 16% / 330% auto no-repeat; }
 .story figcaption { color: var(--muted); font-size: 12px; line-height: 1.4; margin-top: 8px; max-width: 300px; }
 .story .doors { display: flex; flex-wrap: wrap; gap: 10px 14px; align-items: center; margin-top: 16px; }
 .story .doors .open { font-size: 16px; padding: 0 20px; }

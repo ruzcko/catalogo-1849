@@ -7,7 +7,7 @@ import * as THREE from "three";
 // Scan crops of the doubtful entries (Google's scan of the University of Michigan copy, a few lines per crop), served
 // by Apelyido.
 // Set to null to stop showing them.
-const CROPS = "https://apelyido.ruzcko.com/scan/";
+const CROPS = "https://apelyido.ruzcko.dev/scan/";
 const CROPS_V = 13;                              // the strips' folder (/scan/13/): a new set goes in a new folder
 // A crop's cell in the strip (px, drawn at 1.5x): three lines, the entry's in the middle (LINE_Y, LINE_H). Cells sit
 // ACROSS to a row: crop k is at column k % ACROSS, row k / ACROSS (see Apelyido's pipeline/catalogo_crops.py).
@@ -25,7 +25,7 @@ const SCANS = (() => {
     const s = new URLSearchParams(location.search).get("scans");
     if (s && (/^\/[\w/-]*\/$/.test(s) || /^https:\/\/[\w-]+\.apelyido\.pages\.dev\/[\w/-]*\/$/.test(s))) return s;
   } catch {}
-  return "https://apelyido.ruzcko.com/scan/pages/";
+  return "https://apelyido.ruzcko.dev/scan/pages/";
 })();
 const SCANS_V = 1;
 const SCAN_CREDIT = "Digitized by Google from the University of Michigan's copy (1973 National Archives reprint)";
@@ -646,10 +646,10 @@ function drawFace(f, c, side) {
     ["reprint, from three scans. Each name keeps its", 30, FONT, 44],
     ["column and line; some readings are uncertain.", 30, FONT, 120],
     ["The 1849 text is in the public domain.", 28, `italic ${FONT}`, 44],
-    ["Transcription CC BY 4.0 · apelyido.ruzcko.com", 26, FONT, 0]], 604);
+    ["Transcription CC BY 4.0 · apelyido.ruzcko.dev", 26, FONT, 0]], 604);
   else if (kind === "fin") drawText(g, side, [["FIN.", 64, FONT_SC, 120],
     ["About 60,000 surnames, sent to every province in 1849.", 30, `italic ${FONT}`, 50],
-    ["Find yours at apelyido.ruzcko.com", 30, FONT, 0]], 700);
+    ["Find yours at apelyido.ruzcko.dev", 30, FONT, 0]], 700);
   else if (kind && kind.missing) drawMissing(g, side, kind.n);
   else if (kind) {
     paper(g, side);

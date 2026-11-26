@@ -271,7 +271,7 @@ def main():
     ap.add_argument("reference", help="the reference comparison (CSV), kept outside the repository")
     ap.add_argument("--queue", default="abcd", help="which queues, in order (default abcd)")
     ap.add_argument("--pages", default=str(PAGES), help="Google's page renders, page_NNN.png (default: Apelyido's)")
-    ap.add_argument("--crops", default="https://apelyido.ruzcko.com/scan/", help="the crop strips, when the renders aren't here")
+    ap.add_argument("--crops", default="https://apelyido.ruzcko.dev/scan/", help="the crop strips, when the renders aren't here")
     ap.add_argument("--port", type=int, default=0)
     ap.add_argument("--write", action="store_true", help="write corrections.csv and drops.csv from the decisions so far and stop")
     ap.add_argument("--no-browser", action="store_true")
